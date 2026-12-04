@@ -1,0 +1,101 @@
+
+pipeline {
+    agent any
+
+    environment {
+        GITHUB_REPO = 'https://github.com/elhajchaymae/Jenkins-CI-CD.git'
+    }
+
+    stages {
+
+        // ETAPE 1 : CHECKOUT
+        stage('1. Checkout') {
+            steps {
+                deleteDir()
+
+                withCredentials([string(
+                    credentialsId: 'github-token',
+                    variable: 'GITHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+
+                        ASKPASS=$(mktemp)
+                        trap 'rm -f "$ASKPASS"' EXIT
+
+                        cat > "$ASKPASS" <<'EOF'
+#!/bin/sh
+case "$1" in
+    *Username*) echo "x-access-token" ;;
+    *Password*) echo "$GITHUB_TOKEN" ;;
+esac
+EOF
+
+                        chmod +x "$ASKPASS"
+
+                        export GIT_ASKPASS="$ASKPASS"
+                        export GIT_TERMINAL_PROMPT=0
+
+                        git clone --branch main \
+                            --single-branch "$GITHUB_REPO" .
+                    '''
+                }
+            }
+        }
+
+        // ETAPE 2 : SETUP VIRTUAL ENVIRONMENT
+        stage('2. Setup Virtual Environment') {
+            steps {
+                sh '''
+                    echo "Python version:"
+                    python3 --version
+
+                    echo "Creating virtual environment..."
+                    python3 -m venv .venv
+
+                    echo "Installing dependencies..."
+                    .venv/bin/python -m pip install --upgrade pip
+                    .venv/bin/python -m pip install -r requirements.txt
+
+                    .venv/bin/python -m pip install pytest pytest-cov
+                '''
+            }
+        }
+
+        // ETAPE 3 : RUN TESTS
+        stage('3. Run Tests') {
+            steps {
+                sh '''
+                    mkdir -p reports
+
+                    echo "Executing tests..."
+                    .venv/bin/python -m pytest -v test_app.py \
+                        --junitxml=reports/pytest-results.xml \
+                        --cov=app \
+                        --cov-report=term-missing \
+                        --cov-report=html:reports/coverage
+                '''
+            }
+
+            post {
+                always {
+                    junit testResults: 'reports/pytest-results.xml',
+                          allowEmptyResults: true
+
+                    archiveArtifacts artifacts: 'reports/coverage/**',
+                                     allowEmptyArchive: true
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check the console output.'
+        }
+    }
+}
