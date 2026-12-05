@@ -81,11 +81,38 @@ EOF
             post {
                 always {
                     junit testResults: 'reports/pytest-results.xml',
-                          allowEmptyResults: true
+                        allowEmptyResults: true
 
                     archiveArtifacts artifacts: 'reports/coverage/**',
-                                     allowEmptyArchive: true
+                                    allowEmptyArchive: true
                 }
+            }
+        }
+        // ETAPE 4 : DEPLOY
+        stage('4. Deploy') {
+            steps {
+                sh '''
+                    echo "Starting Flask application with Gunicorn..."
+
+                    export HOST=0.0.0.0
+                    export PORT=5000
+                    export APP_MODULE=app:app
+
+                    nohup .venv/bin/gunicorn \
+                        --bind ${HOST}:${PORT} \
+                        ${APP_MODULE} \
+                        > gunicorn.log 2>&1 &
+
+                    sleep 3
+
+                    if curl -s http://localhost:${PORT}/ > /dev/null; then
+                        echo "Application deployed successfully!"
+                    else
+                        echo "Deployment failed. Check gunicorn.log"
+                        cat gunicorn.log
+                        exit 1
+                    fi
+                '''
             }
         }
     }
