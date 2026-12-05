@@ -51,12 +51,13 @@ EOF
                     python3 --version
 
                     echo "Creating virtual environment..."
-                    python3 -m venv .venv
-
+                    rm -rf .venv
+                    python3 -m venv --without-pip .venv
+                    echo "Installing pip manually..."
+                    .venv/bin/python -m zipfile -e /usr/share/python-wheels/pip-25.1.1-py3-none-any.whl .venv/lib/python3.13/site-packages
                     echo "Installing dependencies..."
                     .venv/bin/python -m pip install --upgrade pip
                     .venv/bin/python -m pip install -r requirements.txt
-
                     .venv/bin/python -m pip install pytest pytest-cov
                 '''
             }
